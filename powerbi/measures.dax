@@ -1,0 +1,78 @@
+// =====================================================================
+// Physician Practice Performance - DAX measures
+// Create a blank table named _Measures and add each measure to it.
+// Expected FY2026 values are in docs/expected-results.md.
+// =====================================================================
+
+// ---------- Volume ----------
+Total wRVUs = SUM ( fact_provider_activity[wrvu] )
+
+Encounters = SUM ( fact_provider_activity[encounters] )
+
+// ---------- Revenue ----------
+Total Charges = SUM ( fact_provider_activity[charges] )
+
+Total Collections = SUM ( fact_provider_activity[collections] )
+
+// Gross collection rate: collections as a share of billed charges
+Collection Rate = DIVIDE ( [Total Collections], [Total Charges] )
+
+// Share of charges for the payer(s) in context, out of all payers
+Payer Mix % =
+DIVIDE (
+    [Total Charges],
+    CALCULATE ( [Total Charges], ALL ( dim_payer ) )
+)
+
+// ---------- Staffing and productivity ----------
+// Sum of monthly clinical FTE ("FTE-months")
+cFTE Months = SUM ( fact_provider_fte[clinical_fte] )
+
+Avg Clinical FTE =
+DIVIDE ( [cFTE Months], DISTINCTCOUNT ( dim_date[month_key] ) )
+
+// Annualized productivity: wRVUs per clinical FTE-month x 12
+wRVUs per cFTE =
+DIVIDE ( [Total wRVUs], [cFTE Months] ) * 12
+
+// FTE-weighted benchmark, so totals across departments stay correct.
+// RELATED follows fact_provider_fte -> dim_provider -> dim_department.
+Benchmark wRVUs per cFTE =
+DIVIDE (
+    SUMX (
+        fact_provider_fte,
+        fact_provider_fte[clinical_fte] * RELATED ( dim_department[benchmark_wrvu_per_cfte] )
+    ),
+    [cFTE Months]
+)
+
+% of Benchmark = DIVIDE ( [wRVUs per cFTE], [Benchmark wRVUs per cFTE] )
+
+// ---------- Budget ----------
+// Budget is set at department-month level, so provider filters don't apply to it.
+Budget wRVUs = SUM ( fact_department_budget[budget_wrvu] )
+
+Budget Variance = [Total wRVUs] - [Budget wRVUs]
+
+Budget Variance % = DIVIDE ( [Budget Variance], [Budget wRVUs] )
+
+// ---------- Prior year ----------
+// Same fiscal months, one fiscal year earlier. Works with a fiscal year slicer.
+wRVUs PY =
+VAR CurrentFY = MAX ( dim_date[fiscal_year_num] )
+RETURN
+    CALCULATE (
+        [Total wRVUs],
+        REMOVEFILTERS ( dim_date ),
+        dim_date[fiscal_year_num] = CurrentFY - 1,
+        VALUES ( dim_date[fiscal_month] )
+    )
+
+YoY wRVU Growth % = DIVIDE ( [Total wRVUs] - [wRVUs PY], [wRVUs PY] )
+
+// ---------- Display helpers ----------
+Budget Variance Label =
+FORMAT ( [Budget Variance %], "+0.0%;-0.0%" ) & " vs budget"
+
+Benchmark Label =
+FORMAT ( [% of Benchmark], "0%" ) & " of benchmark"

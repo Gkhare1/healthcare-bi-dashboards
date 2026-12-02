@@ -1,0 +1,5 @@
+payer_key,payer_name,payer_group
+1,Medicare,Government
+2,Medicaid,Government
+3,Commercial,Commercial
+4,Self-pay,Self-pay
